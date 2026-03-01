@@ -1,9 +1,33 @@
 """Download tools - Consolidated download_artifact for all artifact types."""
 
+from pathlib import Path
 from typing import Any
 
 from ._utils import get_client, logged_tool
 from ...services import downloads as downloads_service, ServiceError
+
+
+def _validate_output_path(output_path: str) -> str:
+    """Validate output_path is safe (no traversal to sensitive locations)."""
+    resolved = Path(output_path).resolve()
+    # Block absolute paths outside cwd unless they're under a safe home subdir
+    cwd = Path.cwd().resolve()
+    home = Path.home().resolve()
+    # Reject writes to sensitive dotfile dirs
+    _sensitive = {".ssh", ".gnupg", ".aws", ".config", ".bashrc", ".zshrc", ".profile"}
+    for part in resolved.parts:
+        if part in _sensitive:
+            raise ValueError(
+                f"Refusing to write to sensitive path: {resolved}. "
+                f"Use a path within your working directory."
+            )
+    # Reject if resolved path is outside cwd AND outside home
+    if not (str(resolved).startswith(str(cwd)) or str(resolved).startswith(str(home))):
+        raise ValueError(
+            f"Refusing to write to path outside home/cwd: {resolved}. "
+            f"Use a relative path or a path within your home directory."
+        )
+    return str(resolved)
 
 
 @logged_tool()
@@ -33,7 +57,7 @@ async def download_artifact(
             - data_table: Data Table (CSV)
             - quiz: Quiz (json|markdown|html)
             - flashcards: Flashcards (json|markdown|html)
-        output_path: Path to save the file
+        output_path: Path to save the file (must be within cwd or home directory)
         artifact_id: Optional specific artifact ID (uses latest if not provided)
         output_format: For quiz/flashcards only: json|markdown|html (default: json)
         slide_deck_format: For slide_deck only: pdf (default) or pptx
@@ -47,6 +71,7 @@ async def download_artifact(
         download_artifact(notebook_id="abc123", artifact_type="slide_deck", output_path="slides.pptx", slide_deck_format="pptx")
     """
     try:
+        output_path = _validate_output_path(output_path)
         client = get_client()
         result = await downloads_service.download_async(
             client, notebook_id, artifact_type,

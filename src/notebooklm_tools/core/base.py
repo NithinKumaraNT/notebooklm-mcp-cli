@@ -646,9 +646,10 @@ class BaseClient:
                 # Save HTML for debugging
                 from pathlib import Path
                 debug_dir = Path.home() / ".notebooklm-mcp-cli"
-                debug_dir.mkdir(exist_ok=True)
+                debug_dir.mkdir(mode=0o700, exist_ok=True)
                 debug_path = debug_dir / "debug_page.html"
                 debug_path.write_text(html)
+                debug_path.chmod(0o600)
                 raise ValueError(
                     f"Could not extract CSRF token from page. "
                     f"Page saved to {debug_path} for debugging. "

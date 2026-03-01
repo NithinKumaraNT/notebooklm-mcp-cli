@@ -1,9 +1,40 @@
 """Source tools - Source management with consolidated source_add."""
 
+from pathlib import Path
 from typing import Any
 
 from ._utils import get_client, logged_tool
 from ...services import sources as sources_service, ServiceError
+
+
+# Allowed file extensions for source uploads
+_ALLOWED_EXTENSIONS = {
+    ".pdf", ".txt", ".md", ".csv", ".html", ".htm",
+    ".mp3", ".wav", ".m4a", ".ogg", ".flac",  # audio
+    ".doc", ".docx", ".pptx", ".xlsx",
+}
+
+
+def _validate_file_path(file_path: str) -> str:
+    """Validate file_path is safe (no exfiltration of sensitive files)."""
+    resolved = Path(file_path).resolve()
+    # Must exist and be a file
+    if not resolved.is_file():
+        raise ValueError(f"File not found: {resolved}")
+    # Block sensitive dotfile directories
+    _sensitive_dirs = {".ssh", ".gnupg", ".aws", ".kube", ".docker"}
+    for part in resolved.parts:
+        if part in _sensitive_dirs:
+            raise ValueError(
+                f"Refusing to upload file from sensitive directory: {resolved}"
+            )
+    # Check extension
+    if resolved.suffix.lower() not in _ALLOWED_EXTENSIONS:
+        raise ValueError(
+            f"File type '{resolved.suffix}' not allowed for upload. "
+            f"Allowed: {', '.join(sorted(_ALLOWED_EXTENSIONS))}"
+        )
+    return str(resolved)
 
 
 @logged_tool()
@@ -35,7 +66,7 @@ def source_add(
         urls: List of URLs to add in bulk (for source_type=url, alternative to url)
         text: Text content to add (for source_type=text)
         title: Display title (for text sources)
-        file_path: Local file path (for source_type=file)
+        file_path: Local file path (for source_type=file). Must be a supported file type.
         document_id: Google Drive document ID (for source_type=drive)
         doc_type: Drive doc type: doc|slides|sheets|pdf (for source_type=drive)
         wait: If True, wait for source processing to complete before returning
@@ -48,6 +79,8 @@ def source_add(
         source_add(notebook_id="abc", source_type="file", file_path="/path/to/doc.pdf", wait=True)
     """
     try:
+        if file_path and source_type == "file":
+            file_path = _validate_file_path(file_path)
         client = get_client()
 
         # Bulk URL add: when urls list is provided

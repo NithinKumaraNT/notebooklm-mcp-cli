@@ -249,7 +249,7 @@ def launch_chrome_process(port: int = CDP_DEFAULT_PORT, headless: bool = False, 
         "--no-default-browser-check",
         "--disable-extensions",
         f"--user-data-dir={profile_dir}",
-        "--remote-allow-origins=*",
+        "--remote-allow-origins=http://127.0.0.1",
     ]
     
     if headless:
